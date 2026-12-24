@@ -1,0 +1,4 @@
+build/
+*.o
+tests/test_rfb
+.DS_Store

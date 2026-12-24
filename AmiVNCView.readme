@@ -1,0 +1,90 @@
+Short:        Lightweight VNC & Mac viewer (68k/RTG)
+Author:       christian.lyng@gmail.com (Christian Lyng)
+Uploader:     christian.lyng@gmail.com (Christian Lyng)
+Type:         comm/tcp
+Version:      1.1
+Architecture: m68k-amigaos >= 2.0.4
+Distribution: Aminet
+URL:          https://github.com/Chlyngel/AmiVNC
+
+AmiVNC is a fast, lightweight, self-contained Motorola 68000 AmigaOS VNC
+viewer executable (-m68000 -noixemul, zero ixemul.library dependency) with
+both a native Workbench GadTools GUI and an AmigaShell CLI. It works on
+classic OCS/ECS/AGA planar screens as well as CyberGraphX and Picasso96 RTG
+displays, and connects seamlessly to standard Linux/Windows/QEMU VNC servers
+and macOS built-in Screen Sharing (Apple Remote Desktop).
+
+Features
+--------
+- Runs on any 68000-68060 / Vampire Amiga with Kickstart / AmigaOS 2.04+
+  (V37-V47) and any bsdsocket.library v3+ TCP/IP stack (Roadshow, Miami,
+  AmiTCP, Genesis, or Amiberry/WinUAE/FS-UAE bsdsocket.library).
+- RFB 3.3, 3.7, and 3.8 compliant, plus native macOS Screen Sharing
+  (RFB 003.889) compatibility:
+    * Security Type 1 (None), Type 2 (VNC DES challenge-response), and
+      Apple Security Type 30 (1024-4096 bit Diffie-Hellman + MD5 + AES-128
+      macOS account username & password login).
+    * Automatic 16-bit RGB555 wire negotiation for macOS servers (which drop
+      8-bit BGR233 connections), while keeping 1-byte Fast-RAM storage in
+      8-bit Fast mode.
+- Streaming ZRLE (zlib Encoding 16), Hextile, CopyRect, CoRRE, RRE, Raw,
+  DesktopSize, and LastRect decoders using a fixed 20 KB inflate window.
+- Dual Amiga rendering engine:
+    * OCS/ECS/AGA Planar: 16-scanline Chip-RAM strip WritePixelArray8 (~16 KB
+      Chip RAM usage) with perceptual palette matching (ObtainBestPenA on
+      OS 3.0+, GetRGB4 on OS 2.04) and optional 2x2 Bayer ordered dithering.
+    * CyberGraphX / Picasso96 RTG: hardware WriteLUTPixelArray (8-bit Fast)
+      and WritePixelArray RECTFMT_ARGB (16-bit HighColor & 24-bit TrueColor).
+- Pre-scaled Fast-RAM framebuffer with Auto, 1:1, 1:2, 1:4, and 1:8 live
+  downscaling so 1080p, 1440p, 4K, and 5K Retina desktops fit easily in
+  Amiga RAM and render without scroll-time downsampling overhead.
+- Event-driven WaitSelect() loop (zero idle CPU polling), 16 KB socket read
+  buffer, mouse-motion coalescing, window-border proportional scrollbars,
+  national Amiga keymaps via MapRawKey(), NewMouse scroll wheel support, and
+  smart WFLG_RMBTRAP (right-click inside canvas sends remote VNC right-click;
+  moving pointer to top bar opens Amiga Intuition pull-down menus).
+
+Installation
+------------
+Extract AmiVNCView.lha and copy AmiVNC and AmiVNC.info to any drawer
+(for example SYS:Tools/ or SYS:Internet/).
+
+Workbench GUI Usage
+-------------------
+Double-click AmiVNC on Workbench (or run AmiVNC with no arguments) to open
+the GadTools launcher window (fits 640x200 NTSC, PAL, and RTG screens).
+Enter Host/IP (and Mac User + Pass when connecting to macOS Screen Sharing),
+choose Colors, Display (Workbench Window or Custom Screen), and Scale, then
+click Connect. Click Save Prefs to save defaults to PROGDIR:AmiVNC.cfg.
+
+Supported Icon ToolTypes:
+  HOST, USER, PASSWORD, PORT, SCALE (AUTO|1|2|4|8), COLOR (8|16|24),
+  DITHER (YES|NO), SCREEN (YES|NO), PUBSCREEN, VIEWONLY (YES|NO),
+  SHARED (YES|NO), AUTOCONNECT.
+
+AmigaShell CLI Usage
+--------------------
+  AmiVNC                                        Open GadTools Connection GUI
+  AmiVNC [user@]host[:disp|::port] [options]    Connect to Mac or VNC server
+
+Options:
+  USER <name> | -u <name>   macOS Screen Sharing username (ARD Type 30)
+  PASSWORD <pw> | -w <pw>   macOS or VNC password (prompts if omitted)
+  PORT <n> | -p <n>         TCP port (default 5900; :1 = 5901)
+  SCALE <AUTO|1|2|4|8>      Downscale factor (default AUTO)
+  8BIT | 16BIT | 24BIT      Color depth mode (alias: TRUECOLOR)
+  SCREEN | FULLSCREEN       Open dedicated Custom Screen
+  PUBSCREEN <name>          Open window on named public screen
+  DITHER | NODITHER         Enable/disable 2x2 Bayer dither on planar
+  VIEWONLY                  Disable sending mouse and keyboard input
+  EXCLUSIVE                 Request exclusive VNC session (shared=0)
+  RAWONLY                   Use Raw + CopyRect encodings only
+  HELP | ?                  Show CLI usage
+
+License & Source Code
+---------------------
+Copyright (C) 2026 Christian Lyng.
+AmiVNC is Freeware and freely distributable; permission is granted to
+distribute this archive via Aminet, Aminet mirrors, and coverdisks/CDs.
+Full C source code is available at:
+https://github.com/Chlyngel/AmiVNC

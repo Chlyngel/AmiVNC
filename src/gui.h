@@ -4,20 +4,24 @@
 #include "amivnc.h"
 
 struct Screen;
+struct Window;
 
 /*
  * Open the GadTools Workbench Connection Launcher GUI.
- * Loops connecting to servers whenever user clicks Connect and later chooses
- * "Disconnect..." from the session menu, until user clicks Quit.
  */
 int gui_launcher_run(VncConfig *cfg);
 
 /*
- * Modal GadTools credentials prompt window:
- *   - When allow_user == 1 (macOS Screen Sharing / ARD Type 30), prompts for
- *     both Mac Username and Password.
- *   - When allow_user == 0 (standard VNC Type 2), prompts for Password only.
- * Returns 1 if user clicked OK, 0 if Cancelled.
+ * Open the AmigaOS ASL ScreenMode Requester listing ALL Workbench-compatible
+ * screen modes (native OCS/ECS/AGA + 8/15/16/24/32-bit Picasso96/CyberGraphX RTG).
+ * Populates cfg->screen_mode_id, screen_width, screen_height, screen_depth,
+ * screen_overscan, and screen_autoscroll.
+ * Returns 1 if user picked a screen mode, 0 if cancelled.
+ */
+int gui_pick_screen_mode(struct Window *parent_win, struct Screen *scr, VncConfig *cfg);
+
+/*
+ * Modal GadTools credentials prompt window.
  */
 int gui_prompt_credentials(struct Screen *scr, const char *host,
                            int allow_user, int require_user,

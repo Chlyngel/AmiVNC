@@ -657,8 +657,19 @@ int rfb_connect_and_handshake(RfbClient *cl, VncConfig *cfg) {
     }
 
     /* 7. Allocate pre-scaled framebuffer & send SetPixelFormat + SetEncodings */
-    if (rfb_alloc_framebuffer(cl, rem_w, rem_h, cfg->scale, cfg->color_mode) != 0) {
-        return -1;
+    {
+        int eff_req_scale = cfg->scale;
+        if (eff_req_scale == VNC_SCALE_AUTO &&
+            cfg->display_mode == VNC_DISP_SCREEN &&
+            cfg->screen_width >= 320 && cfg->screen_height >= 200) {
+            eff_req_scale = config_choose_scale_for_screen(VNC_SCALE_AUTO,
+                                                           rem_w, rem_h,
+                                                           cfg->screen_width,
+                                                           cfg->screen_height);
+        }
+        if (rfb_alloc_framebuffer(cl, rem_w, rem_h, eff_req_scale, cfg->color_mode) != 0) {
+            return -1;
+        }
     }
     if (rfb_send_pixel_format(cl, cfg->color_mode) != 0) {
         return -1;

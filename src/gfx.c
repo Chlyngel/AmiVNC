@@ -15,12 +15,14 @@
 #include <proto/graphics.h>
 #include <proto/intuition.h>
 #include <proto/gadtools.h>
+#include <proto/asl.h>
 #include <proto/cybergraphics.h>
 #include <proto/keymap.h>
 
 struct IntuitionBase *IntuitionBase = NULL;
 struct GfxBase       *GfxBase       = NULL;
 struct Library       *GadToolsBase  = NULL;
+struct Library       *AslBase       = NULL;
 struct Library       *CyberGfxBase  = NULL;
 struct Library       *KeymapBase    = NULL;
 
@@ -58,7 +60,10 @@ int gfx_open_libs(char *err_buf, size_t err_sz) {
     if (!KeymapBase) {
         KeymapBase = OpenLibrary((STRPTR)"keymap.library", 36);
     }
-    /* CyberGraphX / Picasso96 RTG is optional */
+    /* ASL v38+ (for ScreenModeRequester) and CyberGraphX / Picasso96 RTG are optional */
+    if (!AslBase) {
+        AslBase = OpenLibrary((STRPTR)"asl.library", 38);
+    }
     if (!CyberGfxBase) {
         CyberGfxBase = OpenLibrary((STRPTR)"cybergraphics.library", 40);
     }
@@ -75,6 +80,7 @@ int gfx_open_libs(char *err_buf, size_t err_sz) {
 
 void gfx_close_libs(void) {
     if (CyberGfxBase) { CloseLibrary(CyberGfxBase);            CyberGfxBase  = NULL; }
+    if (AslBase)      { CloseLibrary(AslBase);                 AslBase       = NULL; }
     if (KeymapBase)   { CloseLibrary(KeymapBase);              KeymapBase    = NULL; }
     if (GadToolsBase) { CloseLibrary(GadToolsBase);            GadToolsBase  = NULL; }
     if (GfxBase)      { CloseLibrary((struct Library *)GfxBase); GfxBase     = NULL; }
@@ -345,44 +351,65 @@ int gfx_setup_screen(AmigaGfx *gfx, const VncConfig *cfg, int fb_w, int fb_h,
     if (target_h < 200) target_h = 200;
 
     if (cfg->display_mode == VNC_DISP_SCREEN) {
-        ULONG mode_id = INVALID_ID;
-        int depth = 4;
+        ULONG mode_id = (ULONG)INVALID_ID;
+        int open_w = target_w;
+        int open_h = target_h;
+        int depth  = 4;
+        ULONG oscan = (ULONG)(cfg->screen_overscan > 0 ? cfg->screen_overscan : OSCAN_TEXT);
+        BOOL autoscroll = cfg->screen_autoscroll ? TRUE : FALSE;
 
-        if (CyberGfxBase) {
-            ULONG want_d = (cfg->color_mode != VNC_COLOR_8BIT) ? 24UL : 8UL;
-            mode_id = BestCModeIDTags(
-                CYBRBIDTG_NominalWidth,  (ULONG)target_w,
-                CYBRBIDTG_NominalHeight, (ULONG)target_h,
-                CYBRBIDTG_Depth,         want_d,
-                TAG_DONE);
-            if (mode_id != (ULONG)INVALID_ID) {
-                depth = (int)GetCyberIDAttr(CYBRIDATTR_DEPTH, mode_id);
-                if (depth < 8) depth = 8;
-            }
-        }
-
-        if (mode_id == (ULONG)INVALID_ID) {
-            /* Native chipset screen: AGA -> 8 bitplanes (256 colors), ECS/OCS -> 4 bitplanes (16 colors) */
-            int is_aga = (gfx->is_v39 && (GfxBase->ChipRevBits0 & GFXF_AA_ALICE)) ? 1 : 0;
-            depth = is_aga ? 8 : 4;
-            mode_id = HIRES_KEY;
-            if (target_w < 640) target_w = 640;
-            if (target_h > 280) {
-                mode_id |= LACE;
-                if (target_h < 512) target_h = 512;
+        if (cfg->screen_mode_id != (ULONG)INVALID_ID) {
+            /* User selected an explicit Workbench / RTG screen mode via ASL requester */
+            mode_id = cfg->screen_mode_id;
+            if (CyberGfxBase && IsCyberModeID(mode_id)) {
+                int cgx_d = (int)GetCyberIDAttr(CYBRIDATTR_DEPTH,  mode_id);
+                int cgx_w = (int)GetCyberIDAttr(CYBRIDATTR_WIDTH,  mode_id);
+                int cgx_h = (int)GetCyberIDAttr(CYBRIDATTR_HEIGHT, mode_id);
+                depth  = (cgx_d >= 8) ? cgx_d : (cfg->screen_depth >= 8 ? cfg->screen_depth : 8);
+                open_w = (cfg->screen_width  >= 320) ? cfg->screen_width  : (cgx_w >= 320 ? cgx_w : target_w);
+                open_h = (cfg->screen_height >= 200) ? cfg->screen_height : (cgx_h >= 200 ? cgx_h : target_h);
             } else {
-                if (target_h < 256) target_h = 256;
+                open_w = (cfg->screen_width  >= 320) ? cfg->screen_width  : target_w;
+                open_h = (cfg->screen_height >= 200) ? cfg->screen_height : target_h;
+                depth  = (cfg->screen_depth  >= 2 && cfg->screen_depth <= 8) ? cfg->screen_depth : 4;
+            }
+        } else {
+            if (CyberGfxBase) {
+                ULONG want_d = (cfg->color_mode != VNC_COLOR_8BIT) ? 24UL : 8UL;
+                mode_id = BestCModeIDTags(
+                    CYBRBIDTG_NominalWidth,  (ULONG)target_w,
+                    CYBRBIDTG_NominalHeight, (ULONG)target_h,
+                    CYBRBIDTG_Depth,         want_d,
+                    TAG_DONE);
+                if (mode_id != (ULONG)INVALID_ID) {
+                    depth = (int)GetCyberIDAttr(CYBRIDATTR_DEPTH, mode_id);
+                    if (depth < 8) depth = 8;
+                }
+            }
+
+            if (mode_id == (ULONG)INVALID_ID) {
+                int is_aga = (gfx->is_v39 && (GfxBase->ChipRevBits0 & GFXF_AA_ALICE)) ? 1 : 0;
+                depth = is_aga ? 8 : 4;
+                mode_id = HIRES_KEY;
+                if (open_w < 640) open_w = 640;
+                if (open_h > 280) {
+                    mode_id |= LACE;
+                    if (open_h < 512) open_h = 512;
+                } else {
+                    if (open_h < 256) open_h = 256;
+                }
             }
         }
 
         gfx->screen = OpenScreenTags(NULL,
-            SA_Width,      (ULONG)target_w,
-            SA_Height,     (ULONG)target_h,
+            SA_Width,      (ULONG)open_w,
+            SA_Height,     (ULONG)open_h,
             SA_Depth,      (ULONG)depth,
             SA_DisplayID,  mode_id,
+            SA_Overscan,   oscan,
             SA_Title,      (ULONG)"AmiVNC Screen",
             SA_ShowTitle,  TRUE,
-            SA_AutoScroll, TRUE,
+            SA_AutoScroll, autoscroll,
             SA_Pens,       (ULONG)dri_pens,
             TAG_DONE);
         if (!gfx->screen) {

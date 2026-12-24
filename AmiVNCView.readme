@@ -2,7 +2,7 @@ Short:        Lightweight VNC & Mac viewer (68k/RTG)
 Author:       christian.lyng@gmail.com (Christian Lyng)
 Uploader:     christian.lyng@gmail.com (Christian Lyng)
 Type:         comm/tcp
-Version:      1.1
+Version:      1.2
 Architecture: m68k-amigaos >= 2.0.4
 Distribution: Aminet
 URL:          https://github.com/Chlyngel/AmiVNC
@@ -59,8 +59,11 @@ Workbench GUI Usage
 Double-click AmiVNC on Workbench (or run AmiVNC with no arguments) to open
 the GadTools launcher window (fits 640x200 NTSC, PAL, and RTG screens).
 Enter Host/IP (and Mac User + Pass when connecting to macOS Screen Sharing),
-choose Colors, Display (Workbench Window or Custom Screen), and Scale, then
-click Connect. Click Save Prefs to save defaults to PROGDIR:AmiVNC.cfg.
+choose Colors, Display (Workbench Window or Custom Screen -- choosing Custom
+Screen or clicking "Mode..." opens the ASL ScreenMode Requester with all
+Workbench & 8-32 bit RTG screen modes), and Scale, then click Connect. Click
+Save Prefs to save defaults (including chosen ScreenMode) to
+PROGDIR:AmiVNC.cfg.
 
 Supported Icon ToolTypes:
   HOST, USER, PASSWORD, PORT, SCALE (AUTO|1|2|4|8), COLOR (8|16|24),

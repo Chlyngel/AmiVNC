@@ -1,4 +1,4 @@
-# AmiVNC 1.1
+# AmiVNC 1.2
 
 A fast, self-contained **AmigaOS & macOS Screen Sharing VNC Viewer** (`-noixemul`) including both a universal **68000** binary (`AmiVNC`) and a **68040-optimized** binary (`AmiVNC.040`), with **Workbench GadTools GUI**, **AmigaShell CLI**, **native planar (`WritePixelArray8` + 2×2 Bayer dithering)**, and **CyberGraphX / Picasso96 RTG** hardware-accelerated rendering.
 
@@ -17,7 +17,8 @@ Built-in macOS Screen Sharing (`screensharingd`) differs from standard Linux/Win
 
 Double-click **`AmiVNC`** on Workbench (or run `AmiVNC` from Shell):
 - Enter **Host/IP** (e.g. `192.168.1.216`), your **Mac User** and **Pass** (or leave blank to be prompted on connect), and click **Connect**.
-- Click **Save Prefs** to save your host, username, color mode, and scale to `PROGDIR:AmiVNC.cfg`.
+- Choosing **Custom Screen** in **Display** (or clicking **Mode...**) opens the AmigaOS **ASL ScreenMode Requester** listing all Workbench & RTG (8–32 bit ZZ9000 / Picasso96 / CyberGraphX / PAL / NTSC / AGA / DBLPAL / Multiscan) screen modes.
+- Click **Save Prefs** to save your host, username, color mode, scale, and selected screen mode to `PROGDIR:AmiVNC.cfg`.
 
 ### AmigaShell / CLI Mode
 

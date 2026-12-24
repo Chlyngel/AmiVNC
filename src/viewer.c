@@ -950,6 +950,22 @@ int viewer_run_session(VncConfig *cfg, int launched_from_gui) {
         viewer_show_message("AmiVNC Error", err_buf, "OK");
         return VNC_RUN_ERROR;
     }
+
+    /* If Custom Screen was requested (e.g. CLI SCREEN) without a chosen mode, prompt first */
+    if (cfg->display_mode == VNC_DISP_SCREEN && cfg->screen_mode_id == 0xFFFFFFFFUL) {
+        struct Screen *pub = LockPubScreen(cfg->pubscreen[0]
+                                           ? (STRPTR)cfg->pubscreen : NULL);
+        int picked = 0;
+        if (!pub) pub = LockPubScreen(NULL);
+        if (pub) {
+            picked = gui_pick_screen_mode(NULL, pub, cfg);
+            UnlockPubScreen(NULL, pub);
+        }
+        if (!picked) {
+            return launched_from_gui ? VNC_RUN_DISCONNECT : VNC_RUN_QUIT;
+        }
+    }
+
     if (net_global_init(err_buf, sizeof(err_buf)) != 0) {
         viewer_show_message("AmiVNC Network Error", err_buf, "OK");
         return VNC_RUN_ERROR;

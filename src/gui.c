@@ -8,13 +8,24 @@
 
 #include <exec/types.h>
 #include <dos/dos.h>
+#include <graphics/displayinfo.h>
+#include <graphics/modeid.h>
 #include <intuition/intuition.h>
+#include <intuition/screens.h>
 #include <intuition/gadgetclass.h>
 #include <libraries/gadtools.h>
+#include <libraries/asl.h>
+#include <cybergraphx/cybergraphics.h>
 
 #include <proto/exec.h>
+#include <proto/graphics.h>
 #include <proto/intuition.h>
 #include <proto/gadtools.h>
+#include <proto/asl.h>
+#include <proto/cybergraphics.h>
+
+extern struct Library *AslBase;
+extern struct Library *CyberGfxBase;
 
 enum {
     LGID_HOST = 1,
@@ -23,6 +34,7 @@ enum {
     LGID_PASS,
     LGID_COLOR,
     LGID_DISPLAY,
+    LGID_SCRMODE,
     LGID_SCALE,
     LGID_DITHER,
     LGID_VIEWONLY,
@@ -43,6 +55,165 @@ enum {
 static struct TextAttr TOPAZ8 = {
     (STRPTR)"topaz.font", 8, FS_NORMAL, FPF_ROMFONT
 };
+
+static void format_screen_mode_summary(const VncConfig *cfg, char *out, size_t out_sz) {
+    struct NameInfo ni;
+
+    if (!cfg || cfg->display_mode != VNC_DISP_SCREEN ||
+        cfg->screen_mode_id == (ULONG)INVALID_ID) {
+        snprintf(out, out_sz, "AmiVNC " AMIVNC_VERSION " - Amiga & Mac VNC Viewer");
+        return;
+    }
+
+    memset(&ni, 0, sizeof(ni));
+    if (GetDisplayInfoData(NULL, (UBYTE *)&ni, sizeof(ni),
+                           DTAG_NAME, cfg->screen_mode_id) > sizeof(struct QueryHeader) &&
+        ni.Name[0] != '\0') {
+        snprintf(out, out_sz, "AmiVNC " AMIVNC_VERSION " - %.28s (%dx%dx%d)",
+                 (const char *)ni.Name,
+                 cfg->screen_width, cfg->screen_height, cfg->screen_depth);
+    } else {
+        snprintf(out, out_sz, "AmiVNC " AMIVNC_VERSION " - Mode 0x%08lx (%dx%dx%d)",
+                 cfg->screen_mode_id,
+                 cfg->screen_width, cfg->screen_height, cfg->screen_depth);
+    }
+}
+
+int gui_pick_screen_mode(struct Window *parent_win, struct Screen *scr, VncConfig *cfg) {
+    struct ScreenModeRequester *smr;
+    ULONG init_id;
+    ULONG init_w, init_h;
+    UWORD init_d, init_os;
+    BOOL  init_as;
+    ULONG req_w = 336, req_h = 200;
+    BOOL  ok;
+
+    if (!cfg) return 0;
+
+    if (!scr && parent_win) {
+        scr = parent_win->WScreen;
+    }
+
+    if (!AslBase) {
+        /* Fallback for Kickstart 2.04 systems lacking asl.library v38+ */
+        if (CyberGfxBase) {
+            ULONG mid = CModeRequestTags(NULL,
+                CYBRMREQ_Screen,    (ULONG)scr,
+                CYBRMREQ_WinTitle,  (ULONG)"Select AmiVNC Screen Mode",
+                CYBRMREQ_MinDepth,  8UL,
+                CYBRMREQ_MaxDepth,  32UL,
+                CYBRMREQ_MinWidth,  320UL,
+                CYBRMREQ_MinHeight, 200UL,
+                TAG_DONE);
+            if (mid != (ULONG)INVALID_ID && mid != 0UL) {
+                cfg->screen_mode_id    = mid;
+                cfg->screen_width      = (int)GetCyberIDAttr(CYBRIDATTR_WIDTH,  mid);
+                cfg->screen_height     = (int)GetCyberIDAttr(CYBRIDATTR_HEIGHT, mid);
+                cfg->screen_depth      = (int)GetCyberIDAttr(CYBRIDATTR_DEPTH,  mid);
+                cfg->screen_overscan   = OSCAN_TEXT;
+                cfg->screen_autoscroll = 1;
+                return 1;
+            }
+            return 0;
+        }
+        viewer_show_message("AmiVNC",
+                            "asl.library v38+ is required for the ScreenMode Requester.\n"
+                            "Using default Hires custom screen.",
+                            "OK");
+        return 1;
+    }
+
+    init_id = cfg->screen_mode_id;
+    init_w  = (ULONG)(cfg->screen_width  > 0 ? cfg->screen_width  : 640);
+    init_h  = (ULONG)(cfg->screen_height > 0 ? cfg->screen_height : 480);
+    init_d  = (UWORD)(cfg->screen_depth  > 0 ? cfg->screen_depth  : 8);
+    init_os = (UWORD)(cfg->screen_overscan > 0 ? cfg->screen_overscan : OSCAN_TEXT);
+    init_as = cfg->screen_autoscroll ? TRUE : FALSE;
+
+    if (scr) {
+        if ((int)scr->Height >= 240) {
+            req_h = ((ULONG)scr->Height * 4UL) / 5UL;
+            if (req_h > 420UL) req_h = 420UL;
+        } else {
+            req_h = (ULONG)((int)scr->Height - 16);
+        }
+
+        if (init_id == (ULONG)INVALID_ID) {
+            init_id = GetVPModeID(&scr->ViewPort);
+            init_w  = (ULONG)scr->Width;
+            init_h  = (ULONG)scr->Height;
+            if (CyberGfxBase &&
+                GetCyberMapAttr(scr->RastPort.BitMap, CYBRMATTR_ISCYBERGFX)) {
+                init_d = (UWORD)GetCyberMapAttr(scr->RastPort.BitMap, CYBRMATTR_DEPTH);
+            } else {
+                init_d = (UWORD)scr->RastPort.BitMap->Depth;
+            }
+        }
+    }
+
+    /*
+     * List ALL Workbench-compatible screen modes (PAL, NTSC, AGA, DBLPAL,
+     * Multiscan, Euro36/72, Super72, and all 8/15/16/24/32-bit Picasso96 /
+     * CyberGraphX / ZZ9000 RTG modes). ASLSM_MaxDepth=32 is essential on
+     * OS 3.0/3.1 because asl.library defaults MaxDepth to 8 without it!
+     */
+    smr = (struct ScreenModeRequester *)AllocAslRequestTags(
+        ASL_ScreenModeRequest,
+        ASLSM_TitleText,            (ULONG)"Select AmiVNC Screen Mode",
+        parent_win ? ASLSM_Window : ASLSM_Screen,
+        parent_win ? (ULONG)parent_win : (ULONG)scr,
+        ASLSM_SleepWindow,          parent_win ? TRUE : FALSE,
+        ASLSM_InitialWidth,         req_w,
+        ASLSM_InitialHeight,        req_h,
+        ASLSM_InitialDisplayID,     init_id,
+        ASLSM_InitialDisplayWidth,  init_w,
+        ASLSM_InitialDisplayHeight, init_h,
+        ASLSM_InitialDisplayDepth,  (ULONG)init_d,
+        ASLSM_InitialOverscanType,  (ULONG)init_os,
+        ASLSM_InitialAutoScroll,    (ULONG)init_as,
+        ASLSM_DoWidth,              TRUE,
+        ASLSM_DoHeight,             TRUE,
+        ASLSM_DoDepth,              TRUE,
+        ASLSM_DoOverscanType,       TRUE,
+        ASLSM_DoAutoScroll,         TRUE,
+        ASLSM_MinWidth,             320UL,
+        ASLSM_MinHeight,            200UL,
+        ASLSM_MinDepth,             2UL,
+        ASLSM_MaxDepth,             32UL,
+        ASLSM_PropertyFlags,        DIPF_IS_WB,
+        ASLSM_PropertyMask,         DIPF_IS_WB,
+        TAG_DONE);
+
+    if (!smr) {
+        return 0;
+    }
+
+    ok = AslRequest(smr, NULL);
+    if (ok) {
+        cfg->screen_mode_id    = smr->sm_DisplayID;
+        cfg->screen_width      = (int)smr->sm_DisplayWidth;
+        cfg->screen_height     = (int)smr->sm_DisplayHeight;
+        cfg->screen_depth      = (int)smr->sm_DisplayDepth;
+        cfg->screen_overscan   = (int)smr->sm_OverscanType;
+        cfg->screen_autoscroll = smr->sm_AutoScroll ? 1 : 0;
+
+        if (CyberGfxBase && IsCyberModeID(smr->sm_DisplayID)) {
+            int cgx_d = (int)GetCyberIDAttr(CYBRIDATTR_DEPTH, smr->sm_DisplayID);
+            if (cgx_d >= 8) {
+                cfg->screen_depth = cgx_d;
+            }
+            if (cfg->screen_width < 320) {
+                cfg->screen_width = (int)GetCyberIDAttr(CYBRIDATTR_WIDTH, smr->sm_DisplayID);
+            }
+            if (cfg->screen_height < 200) {
+                cfg->screen_height = (int)GetCyberIDAttr(CYBRIDATTR_HEIGHT, smr->sm_DisplayID);
+            }
+        }
+    }
+
+    FreeAslRequest(smr);
+    return ok ? 1 : 0;
+}
 
 int gui_prompt_credentials(struct Screen *scr, const char *host,
                            int allow_user, int require_user,
@@ -262,7 +433,7 @@ static int scale_to_cycle_idx(int scale) {
     case 2:  return 2;
     case 4:  return 3;
     case 8:  return 4;
-    default: return 0; /* Auto */
+    default: return 0;
     }
 }
 
@@ -313,9 +484,10 @@ static int run_launcher_dialog_once(VncConfig *cfg) {
     APTR vi;
     struct Gadget *glist = NULL;
     struct Gadget *g;
-    struct Gadget *g_host, *g_port, *g_user, *g_pass;
+    struct Gadget *g_host, *g_port, *g_user, *g_pass, *g_disp;
     struct NewGadget ng;
     struct Window *win;
+    char title_buf[96];
     int left_b, top_b;
     int win_w = 420, inner_h = 160, win_h;
     int do_connect = 0, quit_all = 0;
@@ -367,7 +539,7 @@ static int run_launcher_dialog_once(VncConfig *cfg) {
                               GTIN_MaxChars, 5UL,
                               TAG_DONE);
 
-    /* Row 2: Mac User + Password (side-by-side so dialog fits 640x200 NTSC) */
+    /* Row 2: Mac User + Password */
     ng.ng_LeftEdge   = (WORD)(left_b + 84);
     ng.ng_TopEdge    = (WORD)(top_b + 26);
     ng.ng_Width      = 118;
@@ -401,19 +573,34 @@ static int run_launcher_dialog_once(VncConfig *cfg) {
                      GTCY_Active, (ULONG)color_to_cycle_idx(cfg->color_mode),
                      TAG_DONE);
 
-    /* Row 4: Display Mode */
+    /* Row 4: Display Mode + [Mode...] ScreenMode Requester Button */
+    ng.ng_LeftEdge   = (WORD)(left_b + 84);
     ng.ng_TopEdge    = (WORD)(top_b + 68);
+    ng.ng_Width      = 236;
+    ng.ng_Height     = 17;
     ng.ng_GadgetText = (STRPTR)"Display:";
     ng.ng_GadgetID   = LGID_DISPLAY;
-    g = CreateGadget(CYCLE_KIND, g, &ng,
-                     GTCY_Labels, (ULONG)DISP_LABELS,
-                     GTCY_Active, (ULONG)(cfg->display_mode == VNC_DISP_SCREEN ? 1 : 0),
-                     TAG_DONE);
+    ng.ng_Flags      = PLACETEXT_LEFT;
+    g = g_disp = CreateGadget(CYCLE_KIND, g, &ng,
+                              GTCY_Labels, (ULONG)DISP_LABELS,
+                              GTCY_Active, (ULONG)(cfg->display_mode == VNC_DISP_SCREEN ? 1 : 0),
+                              TAG_DONE);
+
+    ng.ng_LeftEdge   = (WORD)(left_b + 326);
+    ng.ng_Width      = 78;
+    ng.ng_GadgetText = (STRPTR)"Mode...";
+    ng.ng_GadgetID   = LGID_SCRMODE;
+    ng.ng_Flags      = PLACETEXT_IN;
+    g = CreateGadget(BUTTON_KIND, g, &ng, TAG_DONE);
 
     /* Row 5: Scale */
+    ng.ng_LeftEdge   = (WORD)(left_b + 84);
     ng.ng_TopEdge    = (WORD)(top_b + 89);
+    ng.ng_Width      = 320;
+    ng.ng_Height     = 17;
     ng.ng_GadgetText = (STRPTR)"Scale:";
     ng.ng_GadgetID   = LGID_SCALE;
+    ng.ng_Flags      = PLACETEXT_LEFT;
     g = CreateGadget(CYCLE_KIND, g, &ng,
                      GTCY_Labels, (ULONG)SCALE_LABELS,
                      GTCY_Active, (ULONG)scale_to_cycle_idx(cfg->scale),
@@ -474,9 +661,11 @@ static int run_launcher_dialog_once(VncConfig *cfg) {
         return 0;
     }
 
+    format_screen_mode_summary(cfg, title_buf, sizeof(title_buf));
+
     win = OpenWindowTags(NULL,
         WA_PubScreen,    (ULONG)scr,
-        WA_Title,        (ULONG)"AmiVNC " AMIVNC_VERSION " - Amiga & Mac VNC Viewer",
+        WA_Title,        (ULONG)title_buf,
         WA_Left,         (ULONG)(((int)scr->Width  - win_w) / 2),
         WA_Top,          (ULONG)(((int)scr->Height - win_h) / 2),
         WA_Width,        (ULONG)win_w,
@@ -541,7 +730,29 @@ static int run_launcher_dialog_once(VncConfig *cfg) {
                     cfg->color_mode = cycle_idx_to_color(code);
                     break;
                 case LGID_DISPLAY:
-                    cfg->display_mode = (code == 1) ? VNC_DISP_SCREEN : VNC_DISP_WINDOW;
+                    if (code == 1) {
+                        /* Immediately pop up ASL ScreenMode Requester when Custom Screen is chosen */
+                        if (gui_pick_screen_mode(win, win->WScreen, cfg)) {
+                            cfg->display_mode = VNC_DISP_SCREEN;
+                        } else if (cfg->screen_mode_id != (ULONG)INVALID_ID) {
+                            cfg->display_mode = VNC_DISP_SCREEN;
+                        } else {
+                            cfg->display_mode = VNC_DISP_WINDOW;
+                            GT_SetGadgetAttrs(g_disp, win, NULL, GTCY_Active, 0UL, TAG_DONE);
+                        }
+                    } else {
+                        cfg->display_mode = VNC_DISP_WINDOW;
+                    }
+                    format_screen_mode_summary(cfg, title_buf, sizeof(title_buf));
+                    SetWindowTitles(win, (STRPTR)title_buf, (STRPTR)~0);
+                    break;
+                case LGID_SCRMODE:
+                    if (gui_pick_screen_mode(win, win->WScreen, cfg)) {
+                        cfg->display_mode = VNC_DISP_SCREEN;
+                        GT_SetGadgetAttrs(g_disp, win, NULL, GTCY_Active, 1UL, TAG_DONE);
+                        format_screen_mode_summary(cfg, title_buf, sizeof(title_buf));
+                        SetWindowTitles(win, (STRPTR)title_buf, (STRPTR)~0);
+                    }
                     break;
                 case LGID_SCALE:
                     cfg->scale = cycle_idx_to_scale(code);
@@ -568,6 +779,11 @@ static int run_launcher_dialog_once(VncConfig *cfg) {
                     sync_cfg_from_gadgets(cfg, g_host, g_port, g_user, g_pass);
                     if (cfg->host[0] == '\0') {
                         viewer_show_message("AmiVNC", "Please enter a VNC server host or IP.", "OK");
+                    } else if (cfg->display_mode == VNC_DISP_SCREEN &&
+                               cfg->screen_mode_id == (ULONG)INVALID_ID) {
+                        if (gui_pick_screen_mode(win, win->WScreen, cfg)) {
+                            do_connect = 1;
+                        }
                     } else {
                         do_connect = 1;
                     }

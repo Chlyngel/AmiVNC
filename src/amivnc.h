@@ -4,7 +4,7 @@
 #include <stddef.h>
 
 #define AMIVNC_NAME     "AmiVNC"
-#define AMIVNC_VERSION  "1.1"
+#define AMIVNC_VERSION  "1.2"
 #define AMIVNC_DATE     "24.12.2026"
 
 /* Color / network pixel modes */
@@ -38,13 +38,23 @@ typedef struct VncConfig {
     int  shared;            /* 1 = allow shared VNC sessions */
     int  raw_only;          /* 1 = advertise Raw + CopyRect only */
     int  mid_pan;           /* 1 = middle mouse button drags local viewport */
+
+    /* Custom Screen mode parameters chosen via ASL ScreenMode requester */
+    unsigned long screen_mode_id; /* 0xFFFFFFFFUL (INVALID_ID) = not chosen yet */
+    int  screen_width;
+    int  screen_height;
+    int  screen_depth;
+    int  screen_overscan;
+    int  screen_autoscroll;
 } VncConfig;
 
 /* Initialize config with lightweight Amiga & macOS-friendly defaults */
 void config_init_defaults(VncConfig *cfg);
 
-/* Choose effective integer scale (1, 2, 4, 8) for a remote resolution */
+/* Choose effective integer scale (1, 2, 4, 8) for a remote resolution & target screen */
 int  config_choose_scale(int requested_scale, int remote_w, int remote_h);
+int  config_choose_scale_for_screen(int requested_scale, int remote_w, int remote_h,
+                                    int scr_w, int scr_h);
 
 /* Parse "host", "host:display" (0-99 -> 5900+N, >=100 -> port), or "host::port" */
 int  config_parse_host_spec(const char *spec, char *out_host, size_t host_sz, int *inout_port);

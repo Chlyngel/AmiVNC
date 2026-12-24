@@ -17,18 +17,36 @@ void config_init_defaults(VncConfig *cfg) {
     cfg->shared       = 1;
     cfg->raw_only     = 0;
     cfg->mid_pan      = 0;
+
+    cfg->screen_mode_id    = 0xFFFFFFFFUL;
+    cfg->screen_width      = 0;
+    cfg->screen_height     = 0;
+    cfg->screen_depth      = 0;
+    cfg->screen_overscan   = 1; /* OSCAN_TEXT */
+    cfg->screen_autoscroll = 1;
 }
 
-int config_choose_scale(int requested_scale, int remote_w, int remote_h) {
+int config_choose_scale_for_screen(int requested_scale, int remote_w, int remote_h,
+                                   int scr_w, int scr_h) {
+    int max_w = (scr_w > 1024) ? scr_w : 1024;
+    int max_h = (scr_h > 768)  ? scr_h : 768;
+
     if (requested_scale == 1 || requested_scale == 2 ||
         requested_scale == 4 || requested_scale == 8) {
         return requested_scale;
     }
-    /* Auto-scale based on remote desktop size so HD/Retina Macs fit Amiga RAM & screen */
-    if (remote_w <= 1024 && remote_h <= 768)  return 1;
-    if (remote_w <= 2048 && remote_h <= 1440) return 2;
-    if (remote_w <= 4096 && remote_h <= 2600) return 4;
+    if (scr_w > 0 && scr_h > 0) {
+        max_w = scr_w;
+        max_h = scr_h;
+    }
+    if (remote_w <= max_w && remote_h <= max_h) return 1;
+    if (remote_w <= max_w * 2 && remote_h <= max_h * 2) return 2;
+    if (remote_w <= max_w * 4 && remote_h <= max_h * 4) return 4;
     return 8;
+}
+
+int config_choose_scale(int requested_scale, int remote_w, int remote_h) {
+    return config_choose_scale_for_screen(requested_scale, remote_w, remote_h, 1024, 768);
 }
 
 int config_parse_host_spec(const char *spec, char *out_host, size_t host_sz, int *inout_port) {
@@ -157,6 +175,18 @@ int config_load_prefs(VncConfig *cfg, const char *path) {
             cfg->shared = parse_bool(val);
         } else if (strcmp(key, "mid_pan") == 0) {
             cfg->mid_pan = parse_bool(val);
+        } else if (strcmp(key, "screen_mode_id") == 0) {
+            cfg->screen_mode_id = strtoul(val, NULL, 0);
+        } else if (strcmp(key, "screen_width") == 0) {
+            cfg->screen_width = atoi(val);
+        } else if (strcmp(key, "screen_height") == 0) {
+            cfg->screen_height = atoi(val);
+        } else if (strcmp(key, "screen_depth") == 0) {
+            cfg->screen_depth = atoi(val);
+        } else if (strcmp(key, "screen_overscan") == 0) {
+            cfg->screen_overscan = atoi(val);
+        } else if (strcmp(key, "screen_autoscroll") == 0) {
+            cfg->screen_autoscroll = parse_bool(val);
         }
     }
 
@@ -186,6 +216,14 @@ int config_save_prefs(const VncConfig *cfg, const char *path) {
     fprintf(fp, "view_only=%d\n", cfg->view_only ? 1 : 0);
     fprintf(fp, "shared=%d\n", cfg->shared ? 1 : 0);
     fprintf(fp, "mid_pan=%d\n", cfg->mid_pan ? 1 : 0);
+    if (cfg->screen_mode_id != 0xFFFFFFFFUL) {
+        fprintf(fp, "screen_mode_id=0x%08lx\n", cfg->screen_mode_id);
+        fprintf(fp, "screen_width=%d\n", cfg->screen_width);
+        fprintf(fp, "screen_height=%d\n", cfg->screen_height);
+        fprintf(fp, "screen_depth=%d\n", cfg->screen_depth);
+        fprintf(fp, "screen_overscan=%d\n", cfg->screen_overscan);
+        fprintf(fp, "screen_autoscroll=%d\n", cfg->screen_autoscroll ? 1 : 0);
+    }
 
     fclose(fp);
     return 0;

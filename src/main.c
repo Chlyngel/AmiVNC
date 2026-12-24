@@ -55,7 +55,8 @@ static void print_usage(void) {
     printf("  8BIT                    Fast 8-bit local RAM (auto 16-bit wire on Mac)\n");
     printf("  16BIT                   16-bit HighColor RGB555 (fast Mac/RTG mode)\n");
     printf("  24BIT | TRUECOLOR       24-bit TrueColor mode (best on RTG screens)\n");
-    printf("  SCREEN | FULLSCREEN     Open dedicated Custom Screen\n");
+    printf("  SCREEN | FULLSCREEN     Open Custom Screen (prompts with ScreenMode list)\n");
+    printf("  MODEID <0xid>           Explicit DisplayID hex for Custom Screen\n");
     printf("  PUBSCREEN <name>        Open window on named public screen\n");
     printf("  DITHER | NODITHER       Enable/disable 2x2 Bayer dither on planar\n");
     printf("  VIEWONLY                Disable sending mouse and keyboard input\n");
@@ -117,6 +118,10 @@ static void apply_icon_tooltypes(struct DiskObject *dobj, VncConfig *cfg, int *o
     }
     if (FindToolType(tts, (STRPTR)"FULLSCREEN")) {
         cfg->display_mode = VNC_DISP_SCREEN;
+    }
+    v = FindToolType(tts, (STRPTR)"MODEID");
+    if (v && *v) {
+        cfg->screen_mode_id = strtoul((const char *)v, NULL, 0);
     }
     v = FindToolType(tts, (STRPTR)"DITHER");
     if (v) {
@@ -251,6 +256,9 @@ int main(int argc, char **argv) {
             cfg.color_mode = VNC_COLOR_24BIT;
         } else if (str_ieq(a, "SCREEN") || str_ieq(a, "FULLSCREEN")) {
             cfg.display_mode = VNC_DISP_SCREEN;
+        } else if (str_ieq(a, "MODEID") && i + 1 < argc) {
+            cfg.screen_mode_id = strtoul(argv[++i], NULL, 0);
+            cfg.display_mode   = VNC_DISP_SCREEN;
         } else if (str_ieq(a, "WINDOW")) {
             cfg.display_mode = VNC_DISP_WINDOW;
         } else if (str_ieq(a, "DITHER")) {

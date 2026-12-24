@@ -47,6 +47,15 @@ NORMAL_ART = [
     "111111111111111111111111111111111111111111111111",
 ]
 
+# 68040 variant header ("VNC 040" top banner)
+ART_040_HEADER = [
+    "203322332232233223322233333222332332332223333011",
+    "203322332232223223223333332232232332322322333011",
+    "203322332232222223223333332232232222322322333011",
+    "203332222332232223223333332232233332322322333011",
+    "203333223332233223322233333222333332332223333011",
+]
+
 DRAWER_W, DRAWER_H = 48, 22
 DRAWER_ART = [
     "000000000000000000000000000000000000000000000000",
@@ -107,7 +116,10 @@ def encode_image(art, w, h):
     return hdr + b"".join(planes)
 
 
-def build_info(tooltypes, stack_size=32768):
+def build_info(tooltypes, stack_size=32768, is_040=False):
+    art = list(NORMAL_ART)
+    if is_040:
+        art[3:8] = ART_040_HEADER
     disk_obj = struct.pack(
         ">HH"
         "IhhhhHHHIIIIIHI"
@@ -122,8 +134,8 @@ def build_info(tooltypes, stack_size=32768):
     )
     assert len(disk_obj) == 78
 
-    img_norm = encode_image(NORMAL_ART, WIDTH, HEIGHT)
-    img_sel = encode_image(make_selected(NORMAL_ART, WIDTH, HEIGHT), WIDTH, HEIGHT)
+    img_norm = encode_image(art, WIDTH, HEIGHT)
+    img_sel = encode_image(make_selected(art, WIDTH, HEIGHT), WIDTH, HEIGHT)
 
     tt_blob = bytearray()
     if tooltypes:
@@ -173,7 +185,13 @@ def main():
         print(f"Wrote AmigaOS WBDRAWER icon: {out_path} ({len(data)} bytes)")
         return
 
-    out_path = sys.argv[1] if len(sys.argv) > 1 else "AmiVNC.info"
+    is_040 = False
+    args = sys.argv[1:]
+    if "--040" in args:
+        is_040 = True
+        args.remove("--040")
+
+    out_path = args[0] if args else ("AmiVNC.040.info" if is_040 else "AmiVNC.info")
     data = build_info([
         "(HOST=192.168.1.216)",
         "(USER=macuser)",
@@ -186,7 +204,7 @@ def main():
         "(SHARED=YES)",
         "(AUTOCONNECT)",
         "DONOTWAIT",
-    ])
+    ], is_040=is_040)
     with open(out_path, "wb") as f:
         f.write(data)
     print(f"Wrote AmigaOS WBTOOL icon: {out_path} ({len(data)} bytes)")

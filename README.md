@@ -1,6 +1,6 @@
 # AmiVNC 1.1
 
-A fast, self-contained Motorola 68000 **AmigaOS & macOS Screen Sharing VNC Viewer** (`-m68000 -noixemul`) with **Workbench GadTools GUI**, **AmigaShell CLI**, **native planar (`WritePixelArray8` + 2×2 Bayer dithering)**, and **CyberGraphX / Picasso96 RTG** hardware-accelerated rendering.
+A fast, self-contained **AmigaOS & macOS Screen Sharing VNC Viewer** (`-noixemul`) including both a universal **68000** binary (`AmiVNC`) and a **68040-optimized** binary (`AmiVNC.040`), with **Workbench GadTools GUI**, **AmigaShell CLI**, **native planar (`WritePixelArray8` + 2×2 Bayer dithering)**, and **CyberGraphX / Picasso96 RTG** hardware-accelerated rendering.
 
 ## macOS Screen Sharing Compatibility (`RFB 003.889`)
 

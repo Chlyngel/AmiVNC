@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include <exec/types.h>
+#include <exec/execbase.h>
 #include <dos/dos.h>
 #include <workbench/startup.h>
 #include <workbench/workbench.h>
@@ -17,9 +18,15 @@
 #include <proto/dos.h>
 #include <proto/icon.h>
 
+#ifdef AMIVNC_CPU_040
+#define AMIVNC_CPU_TAG " [68040]"
+#else
+#define AMIVNC_CPU_TAG " [68000]"
+#endif
+
 /* AmigaOS Version Tag (readable via AmigaShell 'Version AmiVNC') */
 const char __attribute__((used)) version_tag[] =
-    "$VER: " AMIVNC_NAME " " AMIVNC_VERSION " (" AMIVNC_DATE ") Amiga & Mac VNC Viewer";
+    "\0$VER: " AMIVNC_NAME " " AMIVNC_VERSION " (" AMIVNC_DATE ") Amiga & Mac VNC Viewer" AMIVNC_CPU_TAG;
 
 /* Ensure 32 KB stack under libnix / AmigaOS */
 unsigned long __stack = 32768;
@@ -161,6 +168,23 @@ int main(int argc, char **argv) {
     int open_gui  = 0;
 
     (void)version_tag;
+
+#ifdef AMIVNC_CPU_040
+    /* Prevent Illegal Instruction Guru on 68000/68010 if user launches AmiVNC.040 */
+    if (!(((struct ExecBase *)SysBase)->AttnFlags & AFF_68020)) {
+        const char *msg = "AmiVNC.040 requires a 68020/030/040/060 CPU.\n"
+                          "Please run AmiVNC (68000 version) instead.";
+        char err_tmp[128];
+        if (argc == 0 && gfx_open_libs(err_tmp, sizeof(err_tmp)) == 0) {
+            viewer_show_message("AmiVNC.040 CPU Check", msg, "OK");
+            gfx_close_libs();
+        } else {
+            printf("%s\n", msg);
+        }
+        return 20;
+    }
+#endif
+
     config_init_defaults(&cfg);
 
     if (config_load_prefs(&cfg, "ENV:AmiVNC.cfg") != 0) {

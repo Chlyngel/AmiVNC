@@ -46,8 +46,10 @@ Features
 
 Installation
 ------------
-Extract AmiVNCView.lha and copy AmiVNC and AmiVNC.info to any drawer
-(for example SYS:Tools/ or SYS:Internet/).
+Extract AmiVNCView.lha and copy either AmiVNC (universal 68000+ build) or
+AmiVNC.040 (optimized 68040+ build using hardware 32-bit multiply/divide,
+scaled indexing, and 68020+ zlib multilib) along with its .info icon to any
+drawer (for example SYS:Tools/ or SYS:Internet/).
 
 Workbench GUI Usage
 -------------------

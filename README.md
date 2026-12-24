@@ -2,6 +2,8 @@
 
 A fast, self-contained **AmigaOS & macOS Screen Sharing VNC Viewer** (`-noixemul`) including both a universal **68000** binary (`AmiVNC`) and a **68040-optimized** binary (`AmiVNC.040`), with **Workbench GadTools GUI**, **AmigaShell CLI**, **native planar (`WritePixelArray8` + 2×2 Bayer dithering)**, and **CyberGraphX / Picasso96 RTG** hardware-accelerated rendering.
 
+**Hardware Verified:** Tested and verified on a real **Amiga 4000 (68060 + MNT ZZ9000 RTG/Ethernet)** as well as Amiberry/UAE.
+
 ## macOS Screen Sharing Compatibility (`RFB 003.889`)
 
 Built-in macOS Screen Sharing (`screensharingd`) differs from standard Linux/Windows VNC servers in three critical ways that `AmiVNC 1.1` handles natively:

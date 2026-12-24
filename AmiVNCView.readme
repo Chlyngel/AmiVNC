@@ -14,6 +14,9 @@ classic OCS/ECS/AGA planar screens as well as CyberGraphX and Picasso96 RTG
 displays, and connects seamlessly to standard Linux/Windows/QEMU VNC servers
 and macOS built-in Screen Sharing (Apple Remote Desktop).
 
+Tested and verified on real Amiga hardware: Amiga 4000 (68060 + MNT ZZ9000
+RTG/Ethernet).
+
 Features
 --------
 - Runs on any 68000-68060 / Vampire Amiga with Kickstart / AmigaOS 2.04+
